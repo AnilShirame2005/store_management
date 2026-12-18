@@ -1,85 +1,227 @@
 
-import { createContext, useContext, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+} from "react";
+
+import {
+  loadBusinessData,
+  saveBusinessData,
+} from "../services/businessApi";
+
+import {
+  calculateEmployeesSummary,
+  calculateExpensesSummary,
+  calculatePurchasesSummary,
+  calculateSalesSummary,
+  calculateStockSummary,
+} from "../utils/businessCalculations";
 
 const BusinessDataContext = createContext(null);
 
-const initialStock = [
-  { id: 1, name: "Red Chilli Powder", quantity: 120, minStock: 30 },
-  { id: 2, name: "Turmeric Powder", quantity: 85, minStock: 20 },
-  { id: 3, name: "Coriander Powder", quantity: 65, minStock: 20 },
-  { id: 4, name: "Garam Masala", quantity: 45, minStock: 15 },
-];
+const EMPTY_DATA = {
+  stock: [],
+  purchases: [],
+  sales: [],
+  employees: [],
+  expenses: [],
+};
 
-const initialPurchases = [
-  {
-    id: 1,
-    supplier: "Ganesh Suppliers",
-    material: "Red Chilli Powder",
-    quantity: 50,
-    amount: 12500,
-    date: "2026-12-15",
-  },
-  {
-    id: 2,
-    supplier: "Shree Traders",
-    material: "Turmeric Powder",
-    quantity: 30,
-    amount: 8000,
-    date: "2026-12-14",
-  },
-  {
-    id: 3,
-    supplier: "Sai Enterprises",
-    material: "Coriander Powder",
-    quantity: 40,
-    amount: 6500,
-    date: "2026-12-12",
-  },
-];
+function generateId(items) {
+  const maxId = items.reduce(
+    (max, item) => Math.max(max, Number(item.id) || 0),
+    0
+  );
 
-const initialSales = [
-  {
-    id: 1,
-    customer: "Shree Stores",
-    product: "Red Chilli Powder",
-    quantity: 20,
-    unit: "KG",
-    amount: 5000,
-    date: "2026-12-15",
-  },
-  {
-    id: 2,
-    customer: "Ganesh Traders",
-    product: "Turmeric Powder",
-    quantity: 15,
-    unit: "KG",
-    amount: 3000,
-    date: "2026-12-14",
-  },
-];
+  return Math.max(Date.now(), maxId + 1);
+}
 
 export function BusinessDataProvider({ children }) {
-  const [stock, setStock] = useState(initialStock);
-  const [purchases, setPurchases] = useState(initialPurchases);
-  const [sales, setSales] = useState(initialSales);
-  const [employees, setEmployees] = useState([]);
-  const [expenses, setExpenses] = useState([]);
+  const [data, setData] = useState(() => {
+    const loaded = loadBusinessData() || {};
+
+    return {
+      stock: Array.isArray(loaded.stock) ? loaded.stock : EMPTY_DATA.stock,
+      purchases: Array.isArray(loaded.purchases)
+        ? loaded.purchases
+        : EMPTY_DATA.purchases,
+      sales: Array.isArray(loaded.sales) ? loaded.sales : EMPTY_DATA.sales,
+      employees: Array.isArray(loaded.employees)
+        ? loaded.employees
+        : EMPTY_DATA.employees,
+      expenses: Array.isArray(loaded.expenses)
+        ? loaded.expenses
+        : EMPTY_DATA.expenses,
+    };
+  });
+
+  const [toast, setToast] = useState(null);
+
+  const showToast = useCallback((message, type = "success") => {
+    setToast({ id: Date.now(), message, type });
+  }, []);
+
+  const dismissToast = useCallback(() => {
+    setToast(null);
+  }, []);
+
+  const addItem = useCallback((key, item) => {
+    setData((prev) => ({
+      ...prev,
+      [key]: [
+        { ...item, id: generateId(prev[key]) },
+        ...prev[key],
+      ],
+    }));
+  }, []);
+
+  const updateItem = useCallback((key, id, updated) => {
+    setData((prev) => ({
+      ...prev,
+      [key]: prev[key].map((item) =>
+        item.id === id ? { ...updated, id } : item
+      ),
+    }));
+  }, []);
+
+  const deleteItem = useCallback((key, id) => {
+    setData((prev) => ({
+      ...prev,
+      [key]: prev[key].filter((item) => item.id !== id),
+    }));
+  }, []);
+
+  const addStockItem = useCallback(
+    (item) => addItem("stock", item),
+    [addItem]
+  );
+  const updateStockItem = useCallback(
+    (id, item) => updateItem("stock", id, item),
+    [updateItem]
+  );
+  const deleteStockItem = useCallback(
+    (id) => deleteItem("stock", id),
+    [deleteItem]
+  );
+
+  const addPurchase = useCallback(
+    (item) => addItem("purchases", item),
+    [addItem]
+  );
+  const updatePurchase = useCallback(
+    (id, item) => updateItem("purchases", id, item),
+    [updateItem]
+  );
+  const deletePurchase = useCallback(
+    (id) => deleteItem("purchases", id),
+    [deleteItem]
+  );
+
+  const addSale = useCallback(
+    (item) => addItem("sales", item),
+    [addItem]
+  );
+  const updateSale = useCallback(
+    (id, item) => updateItem("sales", id, item),
+    [updateItem]
+  );
+  const deleteSale = useCallback(
+    (id) => deleteItem("sales", id),
+    [deleteItem]
+  );
+
+  const addEmployee = useCallback(
+    (item) => addItem("employees", item),
+    [addItem]
+  );
+  const updateEmployee = useCallback(
+    (id, item) => updateItem("employees", id, item),
+    [updateItem]
+  );
+  const deleteEmployee = useCallback(
+    (id) => deleteItem("employees", id),
+    [deleteItem]
+  );
+
+  const addExpense = useCallback(
+    (item) => addItem("expenses", item),
+    [addItem]
+  );
+  const updateExpense = useCallback(
+    (id, item) => updateItem("expenses", id, item),
+    [updateItem]
+  );
+  const deleteExpense = useCallback(
+    (id) => deleteItem("expenses", id),
+    [deleteItem]
+  );
+
+  const summaries = useMemo(
+    () => ({
+      stock: calculateStockSummary(data.stock),
+      purchases: calculatePurchasesSummary(data.purchases),
+      sales: calculateSalesSummary(data.sales),
+      employees: calculateEmployeesSummary(data.employees),
+      expenses: calculateExpensesSummary(data.expenses),
+    }),
+    [data]
+  );
 
   const value = useMemo(
     () => ({
-      stock,
-      setStock,
-      purchases,
-      setPurchases,
-      sales,
-      setSales,
-      employees,
-      setEmployees,
-      expenses,
-      setExpenses,
+      ...data,
+      summaries,
+      toast,
+      showToast,
+      dismissToast,
+      addStockItem,
+      updateStockItem,
+      deleteStockItem,
+      addPurchase,
+      updatePurchase,
+      deletePurchase,
+      addSale,
+      updateSale,
+      deleteSale,
+      addEmployee,
+      updateEmployee,
+      deleteEmployee,
+      addExpense,
+      updateExpense,
+      deleteExpense,
     }),
-    [stock, purchases, sales, employees, expenses]
+    [
+      data,
+      summaries,
+      toast,
+      showToast,
+      dismissToast,
+      addStockItem,
+      updateStockItem,
+      deleteStockItem,
+      addPurchase,
+      updatePurchase,
+      deletePurchase,
+      addSale,
+      updateSale,
+      deleteSale,
+      addEmployee,
+      updateEmployee,
+      deleteEmployee,
+      addExpense,
+      updateExpense,
+      deleteExpense,
+    ]
   );
+
+  // Keep local data saved between page refreshes.
+  // This does not yet connect CRUD operations to the backend.
+  useMemo(() => {
+    saveBusinessData(data);
+  }, [data]);
 
   return (
     <BusinessDataContext.Provider value={value}>
