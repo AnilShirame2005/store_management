@@ -5,8 +5,16 @@ const STORAGE_KEY = "lonkar_masale_business_data_v1";
 const TOKEN_KEY = "lonkar_owner_token";
 
 // Axios API Client
+const configuredApiUrl = (import.meta.env.VITE_API_URL || "")
+  .trim()
+  .replace(/\/+$/, "");
+
+const apiBaseUrl = configuredApiUrl
+  ? `${configuredApiUrl.replace(/\/api$/, "")}/api`
+  : "/api";
+
 export const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "/api",
+  baseURL: apiBaseUrl,
   timeout: 15000,
   headers: {
     "Content-Type": "application/json",
