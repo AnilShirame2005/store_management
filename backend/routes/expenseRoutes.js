@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 import {
   createExpense,
@@ -15,17 +16,31 @@ import { validateExpensePayload } from "../utils/validators.js";
 
 const router = Router();
 
-router.use(authenticate);
-
+// Public: View expenses
 router.get("/", getAllExpenses);
 router.get("/:id", validateIdParam("id"), getExpenseById);
-router.post("/", validateBody(validateExpensePayload), createExpense);
+
+// Owner only: Add, edit and delete expenses
+router.post(
+  "/",
+  authenticate,
+  validateBody(validateExpensePayload),
+  createExpense
+);
+
 router.put(
   "/:id",
+  authenticate,
   validateIdParam("id"),
   validateBody(validateExpensePayload),
   updateExpense
 );
-router.delete("/:id", validateIdParam("id"), deleteExpense);
+
+router.delete(
+  "/:id",
+  authenticate,
+  validateIdParam("id"),
+  deleteExpense
+);
 
 export default router;

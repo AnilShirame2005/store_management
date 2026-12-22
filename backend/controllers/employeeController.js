@@ -1,16 +1,20 @@
+
 import { query } from "../config/db.js";
 import { AppError } from "../utils/appError.js";
 import { sendSuccess } from "../utils/apiResponse.js";
 import { mapEmployeeRow } from "../utils/formatters.js";
+import { getOwnerUserId } from "../utils/ownerHelper.js";
 
+// Public: Get all employees
 export async function getAllEmployees(req, res, next) {
   try {
-    const userId = req.user.id;
+    const userId = await getOwnerUserId();
     const { search, role } = req.query;
 
     let sql = `SELECT id, name, mobile, role, salary, joining_date, created_at, updated_at
                FROM employees
                WHERE user_id = ?`;
+
     const params = [userId];
 
     if (role && role !== "all" && String(role).trim()) {
@@ -28,6 +32,7 @@ export async function getAllEmployees(req, res, next) {
     sql += " ORDER BY id DESC";
 
     const rows = await query(sql, params);
+
     return sendSuccess(
       res,
       200,
@@ -39,14 +44,17 @@ export async function getAllEmployees(req, res, next) {
   }
 }
 
+// Public: Get employee by ID
 export async function getEmployeeById(req, res, next) {
   try {
+    const userId = await getOwnerUserId();
+
     const rows = await query(
       `SELECT id, name, mobile, role, salary, joining_date, created_at, updated_at
        FROM employees
        WHERE id = ? AND user_id = ?
        LIMIT 1`,
-      [req.recordId, req.user.id]
+      [req.recordId, userId]
     );
 
     if (rows.length === 0) {
@@ -64,6 +72,7 @@ export async function getEmployeeById(req, res, next) {
   }
 }
 
+// Owner only: Create employee
 export async function createEmployee(req, res, next) {
   try {
     const userId = req.user.id;
@@ -73,6 +82,7 @@ export async function createEmployee(req, res, next) {
       "SELECT id FROM employees WHERE user_id = ? AND mobile = ? LIMIT 1",
       [userId, mobile]
     );
+
     if (duplicate.length > 0) {
       throw new AppError(
         "Another employee with this mobile number already exists.",
@@ -88,8 +98,8 @@ export async function createEmployee(req, res, next) {
 
     const created = await query(
       `SELECT id, name, mobile, role, salary, joining_date, created_at, updated_at
-       FROM employees WHERE id = ? LIMIT 1`,
-      [result.insertId]
+       FROM employees WHERE id = ? AND user_id = ? LIMIT 1`,
+      [result.insertId, userId]
     );
 
     return sendSuccess(
@@ -103,6 +113,7 @@ export async function createEmployee(req, res, next) {
   }
 }
 
+// Owner only: Update employee
 export async function updateEmployee(req, res, next) {
   try {
     const userId = req.user.id;
@@ -113,6 +124,7 @@ export async function updateEmployee(req, res, next) {
       "SELECT id FROM employees WHERE id = ? AND user_id = ? LIMIT 1",
       [employeeId, userId]
     );
+
     if (existing.length === 0) {
       throw new AppError("Employee not found.", 404);
     }
@@ -121,6 +133,7 @@ export async function updateEmployee(req, res, next) {
       "SELECT id FROM employees WHERE user_id = ? AND mobile = ? AND id != ? LIMIT 1",
       [userId, mobile, employeeId]
     );
+
     if (duplicate.length > 0) {
       throw new AppError(
         "Another employee with this mobile number already exists.",
@@ -152,6 +165,7 @@ export async function updateEmployee(req, res, next) {
   }
 }
 
+// Owner only: Delete employee
 export async function deleteEmployee(req, res, next) {
   try {
     const result = await query(

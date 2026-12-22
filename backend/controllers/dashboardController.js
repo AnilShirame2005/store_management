@@ -1,3 +1,4 @@
+
 import {
   getDailySummary,
   getDashboardSummary,
@@ -5,17 +6,27 @@ import {
   getMonthlyPerformance,
   getRecentTransactions,
 } from "../services/calculationService.js";
+
 import { sendSuccess } from "../utils/apiResponse.js";
+import { getOwnerUserId } from "../utils/ownerHelper.js";
 
 export async function getSummary(req, res, next) {
   try {
+    const userId = await getOwnerUserId();
     const { month, startDate, endDate } = req.query;
-    const summary = await getDashboardSummary(req.user.id, {
+
+    const summary = await getDashboardSummary(userId, {
       month,
       startDate,
       endDate,
     });
-    return sendSuccess(res, 200, "Dashboard summary fetched successfully.", summary);
+
+    return sendSuccess(
+      res,
+      200,
+      "Dashboard summary fetched successfully.",
+      summary
+    );
   } catch (err) {
     return next(err);
   }
@@ -23,8 +34,11 @@ export async function getSummary(req, res, next) {
 
 export async function getMonthlyPerformanceHandler(req, res, next) {
   try {
+    const userId = await getOwnerUserId();
     const { year } = req.query;
-    const series = await getMonthlyPerformance(req.user.id, { year });
+
+    const series = await getMonthlyPerformance(userId, { year });
+
     return sendSuccess(
       res,
       200,
@@ -38,8 +52,11 @@ export async function getMonthlyPerformanceHandler(req, res, next) {
 
 export async function getRecentTransactionsHandler(req, res, next) {
   try {
+    const userId = await getOwnerUserId();
     const { limit } = req.query;
-    const transactions = await getRecentTransactions(req.user.id, limit);
+
+    const transactions = await getRecentTransactions(userId, limit);
+
     return sendSuccess(
       res,
       200,
@@ -53,11 +70,18 @@ export async function getRecentTransactionsHandler(req, res, next) {
 
 export async function getLowStockHandler(req, res, next) {
   try {
-    const items = await getLowStockItems(req.user.id);
-    return sendSuccess(res, 200, "Low stock items fetched successfully.", {
-      count: items.length,
-      items,
-    });
+    const userId = await getOwnerUserId();
+    const items = await getLowStockItems(userId);
+
+    return sendSuccess(
+      res,
+      200,
+      "Low stock items fetched successfully.",
+      {
+        count: items.length,
+        items,
+      }
+    );
   } catch (err) {
     return next(err);
   }
@@ -65,12 +89,15 @@ export async function getLowStockHandler(req, res, next) {
 
 export async function getDailySummaryHandler(req, res, next) {
   try {
+    const userId = await getOwnerUserId();
     const { month, startDate, endDate } = req.query;
-    const rows = await getDailySummary(req.user.id, {
+
+    const rows = await getDailySummary(userId, {
       month,
       startDate,
       endDate,
     });
+
     return sendSuccess(
       res,
       200,

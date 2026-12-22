@@ -1,7 +1,7 @@
 
 import { useState } from "react";
 import {
-  Plus, Search, Users, Pencil, Trash2, X, Phone
+  Plus, Search, Users, Pencil, Trash2, X
 } from "lucide-react";
 import { useBusinessData } from "../context/BusinessDataContext";
 
@@ -14,12 +14,19 @@ const emptyForm = {
 };
 
 export default function Employees() {
-  const { employees, setEmployees } = useBusinessData();
+  const {
+    employees,
+    addEmployee,
+    updateEmployee,
+    deleteEmployee,
+    showToast,
+  } = useBusinessData();
 
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(emptyForm);
+  const [saving, setSaving] = useState(false);
 
   const filteredEmployees = employees.filter(employee =>
     `${employee.name} ${employee.mobile} ${employee.role}`
@@ -48,11 +55,12 @@ export default function Employees() {
     setShowForm(true);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
+    if (saving) return;
+
     const record = {
-      id: editId || Date.now(),
       name: form.name.trim(),
       mobile: form.mobile.trim(),
       role: form.role.trim(),
@@ -60,24 +68,50 @@ export default function Employees() {
       joiningDate: form.joiningDate,
     };
 
-    if (editId) {
-      setEmployees(prev =>
-        prev.map(employee => employee.id === editId ? record : employee)
+    try {
+      setSaving(true);
+
+      if (editId) {
+        await updateEmployee(editId, record);
+        showToast("Employee updated successfully.");
+      } else {
+        await addEmployee(record);
+        showToast("Employee added successfully.");
+      }
+
+      setShowForm(false);
+      setEditId(null);
+      setForm(emptyForm);
+    } catch (error) {
+      showToast(
+        error.response?.data?.message || "Unable to save employee.",
+        "error"
       );
-    } else {
-      setEmployees(prev => [record, ...prev]);
-    }
-
-    setShowForm(false);
-    setEditId(null);
-    setForm(emptyForm);
-  };
-
-  const deleteEmployee = (id) => {
-    if (window.confirm("Are you sure you want to delete this employee?")) {
-      setEmployees(prev => prev.filter(employee => employee.id !== id));
+    } finally {
+      setSaving(false);
     }
   };
+
+  const handleDelete = async (id) => {
+    if (!window.confirm("Are you sure you want to delete this employee?")) {
+      return;
+    }
+
+    try {
+      await deleteEmployee(id);
+      showToast("Employee deleted successfully.");
+    } catch (error) {
+      showToast(
+        error.response?.data?.message || "Unable to delete employee.",
+        "error"
+      );
+    }
+  };
+
+  const totalSalary = employees.reduce(
+    (sum, employee) => sum + Number(employee.salary || 0),
+    0
+  );
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -115,9 +149,7 @@ export default function Employees() {
             <Users className="text-green-600" size={22} />
           </div>
           <h2 className="text-2xl font-bold mt-3">
-            ₹{employees.reduce((sum, employee) =>
-              sum + Number(employee.salary || 0), 0
-            ).toLocaleString("en-IN")}
+            ₹{totalSalary.toLocaleString("en-IN")}
           </h2>
         </div>
       </div>
@@ -175,7 +207,7 @@ export default function Employees() {
                         <Pencil size={16} />
                       </button>
                       <button
-                        onClick={() => deleteEmployee(employee.id)}
+                        onClick={() => handleDelete(employee.id)}
                         className="p-2 rounded-lg text-red-600 hover:bg-red-50"
                         aria-label="Delete employee"
                       >
@@ -280,9 +312,14 @@ export default function Employees() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 bg-[#8B3035] hover:bg-[#702329] text-white rounded-xl py-3 text-sm font-medium"
+                  disabled={saving}
+                  className="flex-1 bg-[#8B3035] hover:bg-[#702329] disabled:opacity-60 text-white rounded-xl py-3 text-sm font-medium"
                 >
-                  {editId ? "Update Employee" : "Save Employee"}
+                  {saving
+                    ? "Saving..."
+                    : editId
+                    ? "Update Employee"
+                    : "Save Employee"}
                 </button>
               </div>
             </form>

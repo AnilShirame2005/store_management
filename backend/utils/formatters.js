@@ -1,3 +1,4 @@
+
 export function roundNumber(value, decimals = 2) {
   const num = Number(value);
   if (!Number.isFinite(num)) return 0;
@@ -41,6 +42,17 @@ export function mapPurchaseRow(row) {
 }
 
 export function mapSaleRow(row) {
+  let payments = [];
+
+  try {
+    payments =
+      typeof row.payments === "string"
+        ? JSON.parse(row.payments)
+        : row.payments || [];
+  } catch {
+    payments = [];
+  }
+
   return {
     id: Number(row.id),
     customer: row.customer,
@@ -48,6 +60,14 @@ export function mapSaleRow(row) {
     quantity: roundNumber(row.quantity),
     amount: roundNumber(row.amount),
     date: String(row.sale_date).slice(0, 10),
+
+    mobile: row.mobile || "",
+    stockId: row.stock_id ? Number(row.stock_id) : null,
+    paidAmount: roundNumber(row.paid_amount),
+    balance: roundNumber(row.balance),
+    paymentStatus: row.payment_status || "Credit",
+    payments,
+
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

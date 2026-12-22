@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 import {
   getDailySummaryHandler,
@@ -6,12 +7,10 @@ import {
   getRecentTransactionsHandler,
   getSummary,
 } from "../controllers/dashboardController.js";
-import { authenticate } from "../middleware/authMiddleware.js";
 
 const router = Router();
 
-router.use(authenticate);
-
+// Public: View dashboard information
 router.get("/summary", getSummary);
 router.get("/monthly-performance", getMonthlyPerformanceHandler);
 router.get("/recent-transactions", getRecentTransactionsHandler);

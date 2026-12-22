@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 import {
   createPurchase,
@@ -15,17 +16,31 @@ import { validatePurchasePayload } from "../utils/validators.js";
 
 const router = Router();
 
-router.use(authenticate);
-
+// Public: View purchases
 router.get("/", getAllPurchases);
 router.get("/:id", validateIdParam("id"), getPurchaseById);
-router.post("/", validateBody(validatePurchasePayload), createPurchase);
+
+// Owner only: Add, edit and delete purchases
+router.post(
+  "/",
+  authenticate,
+  validateBody(validatePurchasePayload),
+  createPurchase
+);
+
 router.put(
   "/:id",
+  authenticate,
   validateIdParam("id"),
   validateBody(validatePurchasePayload),
   updatePurchase
 );
-router.delete("/:id", validateIdParam("id"), deletePurchase);
+
+router.delete(
+  "/:id",
+  authenticate,
+  validateIdParam("id"),
+  deletePurchase
+);
 
 export default router;

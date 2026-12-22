@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 import {
   createSale,
@@ -15,17 +16,31 @@ import { validateSalePayload } from "../utils/validators.js";
 
 const router = Router();
 
-router.use(authenticate);
-
+// Public: View sales
 router.get("/", getAllSales);
 router.get("/:id", validateIdParam("id"), getSaleById);
-router.post("/", validateBody(validateSalePayload), createSale);
+
+// Owner only: Add, edit and delete sales
+router.post(
+  "/",
+  authenticate,
+  validateBody(validateSalePayload),
+  createSale
+);
+
 router.put(
   "/:id",
+  authenticate,
   validateIdParam("id"),
   validateBody(validateSalePayload),
   updateSale
 );
-router.delete("/:id", validateIdParam("id"), deleteSale);
+
+router.delete(
+  "/:id",
+  authenticate,
+  validateIdParam("id"),
+  deleteSale
+);
 
 export default router;

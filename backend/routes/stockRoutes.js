@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 import {
   createStock,
@@ -15,17 +16,31 @@ import { validateStockPayload } from "../utils/validators.js";
 
 const router = Router();
 
-router.use(authenticate);
-
+// Public: View stock
 router.get("/", getAllStock);
 router.get("/:id", validateIdParam("id"), getStockById);
-router.post("/", validateBody(validateStockPayload), createStock);
+
+// Owner only: Modify stock
+router.post(
+  "/",
+  authenticate,
+  validateBody(validateStockPayload),
+  createStock
+);
+
 router.put(
   "/:id",
+  authenticate,
   validateIdParam("id"),
   validateBody(validateStockPayload),
   updateStock
 );
-router.delete("/:id", validateIdParam("id"), deleteStock);
+
+router.delete(
+  "/:id",
+  authenticate,
+  validateIdParam("id"),
+  deleteStock
+);
 
 export default router;

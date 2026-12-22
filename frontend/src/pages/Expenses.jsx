@@ -1,3 +1,4 @@
+
 import { useMemo, useState } from "react";
 import {
   Plus,
@@ -46,6 +47,8 @@ export default function Expenses({ initialOpenAdd = false }) {
   const [form, setForm] = useState(createEmptyForm);
   const [formError, setFormError] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const availableMonths = useMemo(() => {
     const months = new Set(
@@ -56,20 +59,22 @@ export default function Expenses({ initialOpenAdd = false }) {
 
   const filteredExpenses = useMemo(() => {
     const query = search.trim().toLowerCase();
+
     return expenses
       .filter((item) => {
         if (categoryFilter !== "all" && item.category !== categoryFilter) {
           return false;
         }
+
         if (monthFilter !== "all" && getMonthKey(item.date) !== monthFilter) {
           return false;
         }
+
         if (!query) return true;
-        return (
-          `${item.category} ${item.description || ""} ${item.date}`
-            .toLowerCase()
-            .includes(query)
-        );
+
+        return `${item.category} ${item.description || ""} ${item.date}`
+          .toLowerCase()
+          .includes(query);
       })
       .sort((a, b) => String(b.date).localeCompare(String(a.date)));
   }, [expenses, search, categoryFilter, monthFilter]);
@@ -98,8 +103,11 @@ export default function Expenses({ initialOpenAdd = false }) {
     setShowForm(true);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (saving) return;
+
     const category = form.category.trim();
     const description = form.description.trim();
     const amount = Number(form.amount);
@@ -108,10 +116,12 @@ export default function Expenses({ initialOpenAdd = false }) {
       setFormError("Please select an expense category.");
       return;
     }
+
     if (!Number.isFinite(amount) || amount <= 0) {
       setFormError("Amount must be greater than ₹0.");
       return;
     }
+
     if (!form.date) {
       setFormError("Expense date is required.");
       return;
@@ -124,25 +134,46 @@ export default function Expenses({ initialOpenAdd = false }) {
       date: form.date,
     };
 
-    if (editId) {
-      updateExpense(editId, payload);
-      showToast(`Updated ${category} expense.`);
-    } else {
-      addExpense(payload);
-      showToast(`Added ${category} expense (${formatCurrency(amount)}).`);
-    }
+    try {
+      setSaving(true);
 
-    setShowForm(false);
-    setEditId(null);
-    setForm(createEmptyForm());
-    setFormError("");
+      if (editId) {
+        await updateExpense(editId, payload);
+        showToast(`Updated ${category} expense.`);
+      } else {
+        await addExpense(payload);
+        showToast(`Added ${category} expense (${formatCurrency(amount)}).`);
+      }
+
+      setShowForm(false);
+      setEditId(null);
+      setForm(createEmptyForm());
+      setFormError("");
+    } catch (error) {
+      setFormError(
+        error.response?.data?.message || "Unable to save expense. Please try again."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const confirmDelete = () => {
-    if (!deleteTarget) return;
-    deleteExpense(deleteTarget.id);
-    showToast(`Deleted ${deleteTarget.category} expense.`);
-    setDeleteTarget(null);
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleting) return;
+
+    try {
+      setDeleting(true);
+      await deleteExpense(deleteTarget.id);
+      showToast(`Deleted ${deleteTarget.category} expense.`);
+      setDeleteTarget(null);
+    } catch (error) {
+      showToast(
+        error.response?.data?.message || "Unable to delete expense.",
+        "error"
+      );
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -167,7 +198,6 @@ export default function Expenses({ initialOpenAdd = false }) {
         </button>
       </div>
 
-      {/* Top Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl border border-stone-200 p-5 shadow-sm">
           <div className="flex items-center justify-between">
@@ -206,7 +236,6 @@ export default function Expenses({ initialOpenAdd = false }) {
         </div>
       </div>
 
-      {/* Category-wise Expense Summary */}
       <div className="bg-white rounded-2xl border border-stone-200 p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div>
@@ -217,6 +246,7 @@ export default function Expenses({ initialOpenAdd = false }) {
               Click any category to filter expense history
             </p>
           </div>
+
           {categoryFilter !== "all" && (
             <button
               type="button"
@@ -232,6 +262,7 @@ export default function Expenses({ initialOpenAdd = false }) {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {summaries.expenses.byCategory.map((cat) => {
               const isSelected = categoryFilter === cat.category;
+
               return (
                 <button
                   key={cat.category}
@@ -268,7 +299,6 @@ export default function Expenses({ initialOpenAdd = false }) {
         )}
       </div>
 
-      {/* Expense History Table */}
       <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
         <div className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-stone-100">
           <div>
@@ -375,10 +405,7 @@ export default function Expenses({ initialOpenAdd = false }) {
 
               {filteredExpenses.length === 0 && (
                 <tr>
-                  <td
-                    colSpan="5"
-                    className="text-center py-10 text-stone-400 text-sm"
-                  >
+                  <td colSpan="5" className="text-center py-10 text-stone-400 text-sm">
                     No expense records found.
                   </td>
                 </tr>
@@ -388,7 +415,6 @@ export default function Expenses({ initialOpenAdd = false }) {
         </div>
       </div>
 
-      {/* Add / Edit Modal */}
       {showForm && (
         <div
           className="fixed inset-0 z-[60] bg-black/40 flex items-center justify-center p-3 overflow-y-auto"
@@ -422,6 +448,7 @@ export default function Expenses({ initialOpenAdd = false }) {
                   Expense Category *
                 </label>
                 <select
+                  required
                   value={form.category}
                   onChange={(e) => {
                     setForm({ ...form, category: e.target.value });
@@ -458,6 +485,7 @@ export default function Expenses({ initialOpenAdd = false }) {
                   Amount (₹) *
                 </label>
                 <input
+                  required
                   type="number"
                   min="0.01"
                   step="0.01"
@@ -476,6 +504,7 @@ export default function Expenses({ initialOpenAdd = false }) {
                   Expense Date *
                 </label>
                 <input
+                  required
                   type="date"
                   value={form.date}
                   onChange={(e) => {
@@ -489,16 +518,22 @@ export default function Expenses({ initialOpenAdd = false }) {
               <div className="flex gap-3 pt-2">
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={() => setShowForm(false)}
-                  className="flex-1 border border-stone-200 rounded-xl py-3 text-sm font-medium text-stone-600 hover:bg-stone-50"
+                  className="flex-1 border border-stone-200 rounded-xl py-3 text-sm font-medium text-stone-600 hover:bg-stone-50 disabled:opacity-60"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 bg-[#8B3035] hover:bg-[#702329] text-white rounded-xl py-3 text-sm font-medium"
+                  disabled={saving}
+                  className="flex-1 bg-[#8B3035] hover:bg-[#702329] disabled:opacity-60 text-white rounded-xl py-3 text-sm font-medium"
                 >
-                  {editId ? "Update Expense" : "Save Expense"}
+                  {saving
+                    ? "Saving..."
+                    : editId
+                    ? "Update Expense"
+                    : "Save Expense"}
                 </button>
               </div>
             </form>
@@ -515,7 +550,7 @@ export default function Expenses({ initialOpenAdd = false }) {
             : ""
         }
         onConfirm={confirmDelete}
-        onCancel={() => setDeleteTarget(null)}
+        onCancel={() => !deleting && setDeleteTarget(null)}
       />
     </div>
   );

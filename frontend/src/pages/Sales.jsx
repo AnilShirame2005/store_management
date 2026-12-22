@@ -7,22 +7,44 @@ import {
 import { useBusinessData } from "../context/BusinessDataContext";
 
 export default function Sales() {
-  const { sales, setSales } = useBusinessData();
+  const {
+    stock = [],
+    sales = [],
+    addSale,
+    updateSale,
+    deleteSale,
+    showToast,
+  } = useBusinessData();
 
   const [search, setSearch] = useState("");
   const [showModal, setShowModal] = useState(false);
   const [editId, setEditId] = useState(null);
+  const [saving, setSaving] = useState(false);
 
   const emptyForm = {
     customer: "",
-    product: "",
+    mobile: "",
+    stockId: "",
     quantity: "",
-    unit: "KG",
     amount: "",
+    paidAmount: "",
     date: new Date().toISOString().slice(0, 10),
   };
 
   const [form, setForm] = useState(emptyForm);
+
+  const selectedStock = stock.find(
+    item => Number(item.id) === Number(form.stockId)
+  );
+
+  const oldSale = sales.find(item => Number(item.id) === Number(editId));
+
+  const availableQuantity = selectedStock
+    ? Number(selectedStock.quantity || 0) +
+      (oldSale && Number(oldSale.stockId) === Number(selectedStock.id)
+        ? Number(oldSale.quantity || 0)
+        : 0)
+    : 0;
 
   const totalAmount = sales.reduce(
     (sum, item) => sum + Number(item.amount || 0), 0
@@ -32,61 +54,159 @@ export default function Sales() {
     (sum, item) => sum + Number(item.quantity || 0), 0
   );
 
+  const totalOutstanding = sales.reduce(
+    (sum, item) => sum + Math.max(
+      0,
+      Number(item.balance ?? (
+        Number(item.amount || 0) -
+        Number(item.paidAmount ?? item.amount ?? 0)
+      ))
+    ), 0
+  );
+
   const filteredSales = sales.filter(item =>
-    `${item.customer} ${item.product}`
-      .toLowerCase()
-      .includes(search.toLowerCase())
+    `${item.customer || ""} ${item.product || ""} ${item.mobile || ""}`
+      .toLowerCase().includes(search.toLowerCase())
   );
 
   const openAdd = () => {
     setEditId(null);
-    setForm({ ...emptyForm, date: new Date().toISOString().slice(0, 10) });
-    setShowModal(true);
-  };
-
-  const openEdit = (item) => {
-    setEditId(item.id);
     setForm({
-      customer: item.customer,
-      product: item.product,
-      quantity: String(item.quantity),
-      unit: item.unit || "KG",
-      amount: String(item.amount),
-      date: item.date,
+      ...emptyForm,
+      date: new Date().toISOString().slice(0, 10),
     });
     setShowModal(true);
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-
-    const record = {
-      id: editId || Date.now(),
-      customer: form.customer.trim(),
-      product: form.product.trim(),
-      quantity: Number(form.quantity),
-      unit: form.unit,
-      amount: Number(form.amount),
-      date: form.date,
-    };
-
-    if (editId) {
-      setSales(prev =>
-        prev.map(item => item.id === editId ? record : item)
-      );
-    } else {
-      setSales(prev => [record, ...prev]);
-    }
-
-    setShowModal(false);
-    setEditId(null);
-    setForm(emptyForm);
+  const openEdit = item => {
+    setEditId(item.id);
+    setForm({
+      customer: item.customer || "",
+      mobile: item.mobile || "",
+      stockId: String(item.stockId || ""),
+      quantity: String(item.quantity || ""),
+      amount: String(item.amount || ""),
+      paidAmount: String(item.paidAmount ?? item.amount ?? ""),
+      date: item.date || new Date().toISOString().slice(0, 10),
+    });
+    setShowModal(true);
   };
 
-  const deleteSale = (id) => {
-    if (window.confirm("Are you sure you want to delete this sale?")) {
-      setSales(prev => prev.filter(item => item.id !== id));
+  const handleSubmit = async e => {
+    e.preventDefault();
+
+    if (saving) return;
+
+    const quantity = Number(form.quantity);
+    const amount = Number(form.amount);
+    const paidAmount = Number(form.paidAmount || 0);
+
+    if (!form.customer.trim() || !form.stockId || !selectedStock) {
+      showToast("Please enter customer name and select a stock product.", "error");
+      return;
     }
+
+    if (
+      !Number.isFinite(quantity) ||
+      !Number.isFinite(amount) ||
+      !Number.isFinite(paidAmount) ||
+      quantity <= 0 ||
+      amount <= 0 ||
+      paidAmount < 0
+    ) {
+      showToast("Please enter valid quantity and amounts.", "error");
+      return;
+    }
+
+    if (quantity > availableQuantity) {
+      showToast(`Available stock is only ${availableQuantity} KG.`, "error");
+      return;
+    }
+
+    if (paidAmount > amount) {
+      showToast("Paid amount cannot be greater than total amount.", "error");
+      return;
+    }
+
+    if (!form.date) {
+      showToast("Please select sale date.", "error");
+      return;
+    }
+
+    const balance = amount - paidAmount;
+
+    const record = {
+      stockId: Number(form.stockId),
+      customer: form.customer.trim(),
+      mobile: form.mobile.trim(),
+      product: selectedStock.name,
+      quantity,
+      unit: "KG",
+      amount,
+      paidAmount,
+      balance,
+      paymentStatus: balance === 0
+        ? "Paid"
+        : paidAmount === 0 ? "Credit" : "Partial",
+      date: form.date,
+      payments: oldSale?.payments || [],
+    };
+
+    try {
+      setSaving(true);
+
+      if (editId) {
+        await updateSale(editId, record);
+        showToast("Sale updated successfully.");
+      } else {
+        await addSale(record);
+        showToast("Sale saved successfully.");
+      }
+
+      setShowModal(false);
+      setEditId(null);
+      setForm(emptyForm);
+    } catch (error) {
+      showToast(
+        error.response?.data?.message || "Unable to save sale.",
+        "error"
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteSale = async id => {
+    if (!window.confirm(
+      "Are you sure you want to delete this sale? Stock will be restored."
+    )) return;
+
+    try {
+      await deleteSale(id);
+      showToast("Sale deleted and stock restored.");
+    } catch (error) {
+      showToast(
+        error.response?.data?.message || "Unable to delete sale.",
+        "error"
+      );
+    }
+  };
+
+  const getBalance = item => Math.max(
+    0,
+    Number(item.balance ?? (
+      Number(item.amount || 0) -
+      Number(item.paidAmount ?? item.amount ?? 0)
+    ))
+  );
+
+  const getStatus = item => {
+    const balance = getBalance(item);
+    const paid = Number(item.paidAmount ?? item.amount ?? 0);
+
+    if (balance === 0) return "Paid";
+    if (paid === 0) return "Credit";
+    return "Partial";
   };
 
   return (
@@ -95,10 +215,12 @@ export default function Sales() {
         <div>
           <h1 className="text-2xl font-bold text-stone-800">Sales Management</h1>
           <p className="text-sm text-stone-500 mt-1">
-            Manage customer sales records
+            Sell available stock and manage customer credit records
           </p>
         </div>
+
         <button
+          type="button"
           onClick={openAdd}
           className="bg-[#7f1d1d] hover:bg-[#991b1b] text-white px-5 py-3 rounded-xl flex items-center justify-center gap-2"
         >
@@ -106,7 +228,7 @@ export default function Sales() {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white border border-stone-100 rounded-2xl p-5">
           <div className="flex items-center justify-between">
             <p className="text-sm text-stone-500">Total Sales Amount</p>
@@ -123,6 +245,13 @@ export default function Sales() {
             <ShoppingCart className="text-orange-600" />
           </div>
           <h2 className="text-2xl font-bold mt-3">{totalQuantity} KG</h2>
+        </div>
+
+        <div className="bg-white border border-stone-100 rounded-2xl p-5">
+          <p className="text-sm text-stone-500">Outstanding Balance</p>
+          <h2 className="text-2xl font-bold mt-3 text-red-700">
+            ₹{totalOutstanding.toLocaleString("en-IN")}
+          </h2>
         </div>
       </div>
 
@@ -147,44 +276,78 @@ export default function Sales() {
                 <th className="p-3">Customer</th>
                 <th className="p-3">Product</th>
                 <th className="p-3">Quantity</th>
-                <th className="p-3">Amount</th>
+                <th className="p-3">Total</th>
+                <th className="p-3">Paid</th>
+                <th className="p-3">Balance</th>
+                <th className="p-3">Status</th>
                 <th className="p-3">Date</th>
                 <th className="p-3">Actions</th>
               </tr>
             </thead>
+
             <tbody>
-              {filteredSales.map(item => (
-                <tr key={item.id} className="border-b border-stone-100">
-                  <td className="p-3 font-medium">{item.customer}</td>
-                  <td className="p-3">{item.product}</td>
-                  <td className="p-3">{item.quantity} {item.unit || "KG"}</td>
-                  <td className="p-3 font-semibold">
-                    ₹{Number(item.amount).toLocaleString("en-IN")}
-                  </td>
-                  <td className="p-3">{item.date}</td>
-                  <td className="p-3">
-                    <div className="flex gap-3">
-                      <button
-                        onClick={() => openEdit(item)}
-                        className="text-blue-600"
-                        aria-label="Edit sale"
-                      >
-                        <Pencil size={17} />
-                      </button>
-                      <button
-                        onClick={() => deleteSale(item.id)}
-                        className="text-red-600"
-                        aria-label="Delete sale"
-                      >
-                        <Trash2 size={17} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              {filteredSales.map(item => {
+                const balance = getBalance(item);
+                const status = getStatus(item);
+
+                return (
+                  <tr key={item.id} className="border-b border-stone-100">
+                    <td className="p-3 font-medium">
+                      {item.customer}
+                      {item.mobile && (
+                        <div className="text-xs text-stone-500">{item.mobile}</div>
+                      )}
+                    </td>
+                    <td className="p-3">{item.product}</td>
+                    <td className="p-3">{item.quantity} KG</td>
+                    <td className="p-3">
+                      ₹{Number(item.amount).toLocaleString("en-IN")}
+                    </td>
+                    <td className="p-3">
+                      ₹{Number(item.paidAmount ?? item.amount ?? 0).toLocaleString("en-IN")}
+                    </td>
+                    <td className="p-3 font-semibold text-red-700">
+                      ₹{balance.toLocaleString("en-IN")}
+                    </td>
+                    <td className="p-3">
+                      <span className={`px-2 py-1 rounded-lg text-xs font-medium ${
+                        status === "Paid"
+                          ? "bg-green-100 text-green-700"
+                          : status === "Partial"
+                            ? "bg-orange-100 text-orange-700"
+                            : "bg-red-100 text-red-700"
+                      }`}>
+                        {status}
+                      </span>
+                    </td>
+                    <td className="p-3">{item.date}</td>
+                    <td className="p-3">
+                      <div className="flex gap-3">
+                        <button
+                          type="button"
+                          onClick={() => openEdit(item)}
+                          className="text-blue-600"
+                          aria-label="Edit sale"
+                        >
+                          <Pencil size={17} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteSale(item.id)}
+                          className="text-red-600"
+                          aria-label="Delete sale"
+                        >
+                          <Trash2 size={17} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+
               {filteredSales.length === 0 && (
                 <tr>
-                  <td colSpan="6" className="p-6 text-center text-stone-500">
+                  <td colSpan="9" className="p-6 text-center text-stone-500">
                     No sales records found.
                   </td>
                 </tr>
@@ -201,7 +364,12 @@ export default function Sales() {
               <h2 className="text-xl font-bold">
                 {editId ? "Edit Sale" : "Add New Sale"}
               </h2>
-              <button onClick={() => setShowModal(false)} aria-label="Close form">
+              <button
+                type="button"
+                onClick={() => setShowModal(false)}
+                disabled={saving}
+                aria-label="Close form"
+              >
                 <X />
               </button>
             </div>
@@ -219,41 +387,59 @@ export default function Sales() {
               </div>
 
               <div>
-                <label className="text-sm font-medium">Product Name</label>
+                <label className="text-sm font-medium">Mobile Number</label>
                 <input
-                  required
-                  value={form.product}
-                  onChange={e => setForm({ ...form, product: e.target.value })}
+                  type="tel"
+                  value={form.mobile}
+                  onChange={e => setForm({ ...form, mobile: e.target.value })}
                   className="w-full border rounded-xl p-3 mt-1"
-                  placeholder="Enter product name"
+                  placeholder="Enter mobile number"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-sm font-medium">Quantity</label>
-                  <input
-                    required
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    value={form.quantity}
-                    onChange={e => setForm({ ...form, quantity: e.target.value })}
-                    className="w-full border rounded-xl p-3 mt-1"
-                    placeholder="Quantity"
-                  />
-                </div>
-                <div>
-                  <label className="text-sm font-medium">Unit</label>
-                  <select
-                    value={form.unit}
-                    onChange={e => setForm({ ...form, unit: e.target.value })}
-                    className="w-full border rounded-xl p-3 mt-1"
-                  >
-                    <option value="KG">KG</option>
-                    <option value="Packet">Packet</option>
-                  </select>
-                </div>
+              <div>
+                <label className="text-sm font-medium">Select Product from Stock</label>
+                <select
+                  required
+                  value={form.stockId}
+                  onChange={e => setForm({
+                    ...form,
+                    stockId: e.target.value,
+                    quantity: "",
+                  })}
+                  className="w-full border rounded-xl p-3 mt-1"
+                >
+                  <option value="">Select available product</option>
+                  {stock.filter(item =>
+                    Number(item.quantity || 0) > 0 ||
+                    (editId && Number(item.id) === Number(form.stockId))
+                  ).map(item => (
+                    <option key={item.id} value={item.id}>
+                      {item.name} — {item.quantity} KG available
+                    </option>
+                  ))}
+                </select>
+
+                {selectedStock && (
+                  <p className="text-sm text-green-700 mt-1">
+                    Available: {availableQuantity} KG
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="text-sm font-medium">Quantity (KG)</label>
+                <input
+                  required
+                  type="number"
+                  min="0.01"
+                  max={availableQuantity || undefined}
+                  step="0.01"
+                  value={form.quantity}
+                  onChange={e => setForm({ ...form, quantity: e.target.value })}
+                  className="w-full border rounded-xl p-3 mt-1"
+                  placeholder="Enter quantity in KG"
+                />
               </div>
 
               <div>
@@ -266,8 +452,35 @@ export default function Sales() {
                   value={form.amount}
                   onChange={e => setForm({ ...form, amount: e.target.value })}
                   className="w-full border rounded-xl p-3 mt-1"
-                  placeholder="Enter amount"
+                  placeholder="Enter total amount"
                 />
+              </div>
+
+              <div>
+                <label className="text-sm font-medium">Amount Received (₹)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  max={form.amount || undefined}
+                  value={form.paidAmount}
+                  onChange={e => setForm({ ...form, paidAmount: e.target.value })}
+                  className="w-full border rounded-xl p-3 mt-1"
+                  placeholder="Enter 0 if no payment received"
+                />
+                <p className="text-xs text-stone-500 mt-1">
+                  Enter 0 for a full Credit Sale.
+                </p>
+              </div>
+
+              <div className="bg-stone-50 rounded-xl p-3">
+                <p className="text-sm text-stone-600">Remaining Balance</p>
+                <p className="text-xl font-bold text-red-700">
+                  ₹{Math.max(
+                    0,
+                    Number(form.amount || 0) - Number(form.paidAmount || 0)
+                  ).toLocaleString("en-IN")}
+                </p>
               </div>
 
               <div>
@@ -283,9 +496,12 @@ export default function Sales() {
 
               <button
                 type="submit"
-                className="w-full bg-[#7f1d1d] text-white py-3 rounded-xl font-semibold"
+                disabled={saving}
+                className="w-full bg-[#7f1d1d] hover:bg-[#991b1b] disabled:opacity-60 text-white py-3 rounded-xl font-semibold"
               >
-                {editId ? "Update Sale" : "Save Sale"}
+                {saving
+                  ? "Saving..."
+                  : editId ? "Update Sale" : "Save Sale"}
               </button>
             </form>
           </div>

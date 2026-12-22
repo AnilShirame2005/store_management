@@ -1,18 +1,189 @@
+
 import axios from "axios";
 
 const STORAGE_KEY = "lonkar_masale_business_data_v1";
+const TOKEN_KEY = "lonkar_owner_token";
 
-/**
- * Pre-configured Axios client for future backend API integration.
- * Set VITE_API_URL in .env when connecting a backend server.
- */
+// Axios API Client
 export const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "/api",
-  timeout: 10000,
+  timeout: 15000,
   headers: {
     "Content-Type": "application/json",
   },
 });
+
+// Authentication and Owner Protection
+apiClient.interceptors.request.use((config) => {
+  const token = localStorage.getItem(TOKEN_KEY);
+  const method = (config.method || "get").toLowerCase();
+
+  const isWriteOperation = [
+    "post",
+    "put",
+    "patch",
+    "delete",
+  ].includes(method);
+
+  // Require Owner Login for Add, Edit and Delete
+  const isLoginRequest = (config.url || "").includes("/auth/login");
+
+// Require Owner Login for other write operations
+if (isWriteOperation && !token && !isLoginRequest) {
+  window.dispatchEvent(new Event("lonkar:auth-required"));
+
+  return Promise.reject(
+    new Error("Owner login required. Please login and try again.")
+  );
+}
+
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+
+  return config;
+});
+
+// Handle expired or invalid Owner session
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      window.dispatchEvent(new Event("lonkar:auth-required"));
+    }
+
+    return Promise.reject(error);
+  }
+);
+
+// Standard response handler
+function getResponseData(response) {
+  return response.data?.data ?? response.data;
+}
+
+// ==============================
+// STOCK API
+// ==============================
+
+export async function fetchStock(params = {}) {
+  return getResponseData(await apiClient.get("/stock", { params }));
+}
+
+export async function createStockAPI(payload) {
+  return getResponseData(await apiClient.post("/stock", payload));
+}
+
+export async function updateStockAPI(id, payload) {
+  return getResponseData(await apiClient.put(`/stock/${id}`, payload));
+}
+
+export async function deleteStockAPI(id) {
+  return getResponseData(await apiClient.delete(`/stock/${id}`));
+}
+
+// ==============================
+// PURCHASES API
+// ==============================
+
+export async function fetchPurchases(params = {}) {
+  return getResponseData(await apiClient.get("/purchases", { params }));
+}
+
+export async function createPurchaseAPI(payload) {
+  return getResponseData(await apiClient.post("/purchases", payload));
+}
+
+export async function updatePurchaseAPI(id, payload) {
+  return getResponseData(await apiClient.put(`/purchases/${id}`, payload));
+}
+
+export async function deletePurchaseAPI(id) {
+  return getResponseData(await apiClient.delete(`/purchases/${id}`));
+}
+
+// ==============================
+// SALES API
+// ==============================
+
+export async function fetchSales(params = {}) {
+  return getResponseData(await apiClient.get("/sales", { params }));
+}
+
+export async function createSaleAPI(payload) {
+  return getResponseData(await apiClient.post("/sales", payload));
+}
+
+export async function updateSaleAPI(id, payload) {
+  return getResponseData(await apiClient.put(`/sales/${id}`, payload));
+}
+
+export async function deleteSaleAPI(id) {
+  return getResponseData(await apiClient.delete(`/sales/${id}`));
+}
+
+// ==============================
+// WASTAGES API
+// ==============================
+
+export async function fetchWastages(params = {}) {
+  return getResponseData(await apiClient.get("/wastages", { params }));
+}
+
+export async function createWastageAPI(payload) {
+  return getResponseData(await apiClient.post("/wastages", payload));
+}
+
+export async function updateWastageAPI(id, payload) {
+  return getResponseData(await apiClient.put(`/wastages/${id}`, payload));
+}
+
+export async function deleteWastageAPI(id) {
+  return getResponseData(await apiClient.delete(`/wastages/${id}`));
+}
+
+// ==============================
+// EMPLOYEES API
+// ==============================
+
+export async function fetchEmployees(params = {}) {
+  return getResponseData(await apiClient.get("/employees", { params }));
+}
+
+export async function createEmployeeAPI(payload) {
+  return getResponseData(await apiClient.post("/employees", payload));
+}
+
+export async function updateEmployeeAPI(id, payload) {
+  return getResponseData(await apiClient.put(`/employees/${id}`, payload));
+}
+
+export async function deleteEmployeeAPI(id) {
+  return getResponseData(await apiClient.delete(`/employees/${id}`));
+}
+
+// ==============================
+// EXPENSES API
+// ==============================
+
+export async function fetchExpenses(params = {}) {
+  return getResponseData(await apiClient.get("/expenses", { params }));
+}
+
+export async function createExpenseAPI(payload) {
+  return getResponseData(await apiClient.post("/expenses", payload));
+}
+
+export async function updateExpenseAPI(id, payload) {
+  return getResponseData(await apiClient.put(`/expenses/${id}`, payload));
+}
+
+export async function deleteExpenseAPI(id) {
+  return getResponseData(await apiClient.delete(`/expenses/${id}`));
+}
+
+// ==============================
+// DEFAULT BUSINESS DATA
+// ==============================
 
 export function getDefaultBusinessData() {
   return {
@@ -23,123 +194,54 @@ export function getDefaultBusinessData() {
       { id: 4, name: "Garam Masala", quantity: 45, minStock: 15 },
       { id: 5, name: "Cumin Powder", quantity: 12, minStock: 15 },
     ],
-    purchases: [
-      {
-        id: 1,
-        supplier: "Ganesh Suppliers",
-        material: "Red Chilli Powder",
-        quantity: 50,
-        amount: 12500,
-        date: "2026-12-15",
-      },
-      {
-        id: 2,
-        supplier: "Shree Traders",
-        material: "Turmeric Powder",
-        quantity: 30,
-        amount: 8000,
-        date: "2026-12-14",
-      },
-      {
-        id: 3,
-        supplier: "Sai Enterprises",
-        material: "Coriander Powder",
-        quantity: 40,
-        amount: 6500,
-        date: "2026-12-12",
-      },
-    ],
-    sales: [
-      {
-        id: 1,
-        customer: "Sharma Stores",
-        product: "Red Chilli Powder",
-        quantity: 10,
-        amount: 3500,
-        date: "2026-12-16",
-      },
-      {
-        id: 2,
-        customer: "Om Super Market",
-        product: "Turmeric Powder",
-        quantity: 8,
-        amount: 2400,
-        date: "2026-12-15",
-      },
-      {
-        id: 3,
-        customer: "Sai General Stores",
-        product: "Garam Masala",
-        quantity: 5,
-        amount: 2750,
-        date: "2026-12-14",
-      },
-    ],
-    employees: [
-      {
-        id: 1,
-        name: "Rahul Patil",
-        mobile: "9876543210",
-        role: "Packing Worker",
-        salary: 12000,
-        joiningDate: "2026-01-10",
-      },
-      {
-        id: 2,
-        name: "Suresh Jadhav",
-        mobile: "9876543211",
-        role: "Store Assistant",
-        salary: 14000,
-        joiningDate: "2026-02-15",
-      },
-      {
-        id: 3,
-        name: "Amit Shinde",
-        mobile: "9876543212",
-        role: "Machine Operator",
-        salary: 15000,
-        joiningDate: "2026-03-05",
-      },
-    ],
-    expenses: [
-      {
-        id: 1,
-        category: "Electricity",
-        description: "Factory monthly power bill",
-        amount: 2400,
-        date: "2026-12-14",
-      },
-      {
-        id: 2,
-        category: "Packaging",
-        description: "Printed masala pouches and boxes",
-        amount: 1800,
-        date: "2026-12-11",
-      },
-    ],
+    purchases: [],
+    sales: [],
+    employees: [],
+    expenses: [],
+    wastages: [],
   };
 }
 
+// ==============================
+// LOCAL STORAGE
+// ==============================
+
 export function loadBusinessData() {
   const defaults = getDefaultBusinessData();
+
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
+
     if (!raw) return defaults;
+
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return defaults;
+
+    if (!parsed || typeof parsed !== "object") {
+      return defaults;
+    }
 
     return {
       stock: Array.isArray(parsed.stock) ? parsed.stock : defaults.stock,
+
       purchases: Array.isArray(parsed.purchases)
         ? parsed.purchases
         : defaults.purchases,
-      sales: Array.isArray(parsed.sales) ? parsed.sales : defaults.sales,
+
+      sales: Array.isArray(parsed.sales)
+        ? parsed.sales
+        : defaults.sales,
+
       employees: Array.isArray(parsed.employees)
         ? parsed.employees
         : defaults.employees,
+
       expenses: Array.isArray(parsed.expenses)
         ? parsed.expenses
         : defaults.expenses,
+
+      wastages: Array.isArray(parsed.wastages)
+        ? parsed.wastages
+        : defaults.wastages,
     };
   } catch {
     return defaults;
@@ -150,6 +252,6 @@ export function saveBusinessData(data) {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch {
-    // Ignore storage quota or private mode failures gracefully
+    // Ignore storage errors
   }
 }

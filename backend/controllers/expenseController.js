@@ -1,12 +1,15 @@
+
 import { query } from "../config/db.js";
 import { buildDateFilterClause } from "../services/calculationService.js";
 import { AppError } from "../utils/appError.js";
 import { sendSuccess } from "../utils/apiResponse.js";
 import { mapExpenseRow } from "../utils/formatters.js";
+import { getOwnerUserId } from "../utils/ownerHelper.js";
 
+// Public: Get all expenses
 export async function getAllExpenses(req, res, next) {
   try {
-    const userId = req.user.id;
+    const userId = await getOwnerUserId();
     const { search, category, month, startDate, endDate } = req.query;
 
     const dateFilter = buildDateFilterClause("expense_date", {
@@ -18,6 +21,7 @@ export async function getAllExpenses(req, res, next) {
     let sql = `SELECT id, category, description, amount, expense_date, created_at, updated_at
                FROM expenses
                WHERE user_id = ?${dateFilter.sql}`;
+
     const params = [userId, ...dateFilter.params];
 
     if (category && category !== "all" && String(category).trim()) {
@@ -27,14 +31,17 @@ export async function getAllExpenses(req, res, next) {
 
     if (search && String(search).trim()) {
       const term = `%${String(search).trim()}%`;
+
       sql +=
         " AND (LOWER(category) LIKE LOWER(?) OR LOWER(description) LIKE LOWER(?) OR DATE_FORMAT(expense_date, '%Y-%m-%d') LIKE ?)";
+
       params.push(term, term, term);
     }
 
     sql += " ORDER BY expense_date DESC, id DESC";
 
     const rows = await query(sql, params);
+
     return sendSuccess(
       res,
       200,
@@ -46,14 +53,17 @@ export async function getAllExpenses(req, res, next) {
   }
 }
 
+// Public: Get expense by ID
 export async function getExpenseById(req, res, next) {
   try {
+    const userId = await getOwnerUserId();
+
     const rows = await query(
       `SELECT id, category, description, amount, expense_date, created_at, updated_at
        FROM expenses
        WHERE id = ? AND user_id = ?
        LIMIT 1`,
-      [req.recordId, req.user.id]
+      [req.recordId, userId]
     );
 
     if (rows.length === 0) {
@@ -71,6 +81,7 @@ export async function getExpenseById(req, res, next) {
   }
 }
 
+// Owner only: Create expense
 export async function createExpense(req, res, next) {
   try {
     const userId = req.user.id;
@@ -84,8 +95,8 @@ export async function createExpense(req, res, next) {
 
     const created = await query(
       `SELECT id, category, description, amount, expense_date, created_at, updated_at
-       FROM expenses WHERE id = ? LIMIT 1`,
-      [result.insertId]
+       FROM expenses WHERE id = ? AND user_id = ? LIMIT 1`,
+      [result.insertId, userId]
     );
 
     return sendSuccess(
@@ -99,6 +110,7 @@ export async function createExpense(req, res, next) {
   }
 }
 
+// Owner only: Update expense
 export async function updateExpense(req, res, next) {
   try {
     const userId = req.user.id;
@@ -133,6 +145,7 @@ export async function updateExpense(req, res, next) {
   }
 }
 
+// Owner only: Delete expense
 export async function deleteExpense(req, res, next) {
   try {
     const result = await query(
